@@ -3,6 +3,13 @@ name: Build desktop release assets
 on:
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing Whiteline release tag to build assets for
+        required: true
+        default: v0.1.0
+        type: string
 
 permissions:
   contents: write
@@ -23,7 +30,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: refs/tags/${{ github.event.release.tag_name }}
+          ref: refs/tags/${{ github.event.release.tag_name || inputs.tag }}
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
@@ -35,6 +42,12 @@ jobs:
         run: choco install innosetup --yes --no-progress
       - name: Install desktop build dependencies
         run: python -m pip install '.[desktop]' PyInstaller==6.22.3
+      - name: Get the matching CPython license
+        if: runner.os != 'Windows'
+        run: |
+          version=$(python -c 'import sys; print(".".join(map(str, sys.version_info[:3])))')
+          curl -fsSL "https://raw.githubusercontent.com/python/cpython/v${version}/LICENSE" -o "$RUNNER_TEMP/Python-LICENSE.txt"
+          echo "WHITELINE_PYTHON_LICENSE=$RUNNER_TEMP/Python-LICENSE.txt" >> "$GITHUB_ENV"
       - name: Build Linux or macOS bundle
         if: runner.os != 'Windows'
         run: python packaging/desktop/build.py --output dist-release
