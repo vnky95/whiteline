@@ -1,0 +1,18 @@
+Whiteline Desktop includes Python and Qt.
+
+To run a model, install llama.cpp separately and make llama-server.exe and
+llama-bench.exe available on PATH. With Windows Package Manager, run:
+
+    winget install --id ggml.llamacpp --exact
+
+If you just installed llama.cpp, sign out and back in if Start menu launches
+still do not see the updated PATH.
+
+Download or locate a GGUF file. Open Whiteline Desktop, select the file and click
+Check setup.
+
+Uninstall Whiteline Desktop in Windows Settings under Apps. Your GGUFs, saved
+calibration profiles and desktop preferences remain on your PC.
+
+Whiteline Desktop uses Qt and Qt for Python under the GNU LGPL version 3.
+License texts and source links are installed in the licenses folder.

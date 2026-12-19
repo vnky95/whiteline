@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "whiteline"
+dynamic = ["version"]
+description = "Benchmark and manage local inference with llama.cpp and Ollama"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+keywords = ["llm", "gguf", "llama.cpp", "inference"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Operating System :: OS Independent",
+]
+dependencies = []
+
+[project.optional-dependencies]
+desktop = ["PySide6-Essentials>=6.8,<7"]
+
+[project.gui-scripts]
+whiteline-desktop = "whiteline.desktop:main"
+
+[project.urls]
+Repository = "https://github.com/vnky95/whiteline"
+Issues = "https://github.com/vnky95/whiteline/issues"
+
+[project.scripts]
+whiteline = "whiteline.cli:main"
+
+[tool.setuptools.dynamic]
+version = {attr = "whiteline.__version__"}
+
+[tool.setuptools.package-data]
+whiteline = ["assets/*.svg"]
+
+[tool.setuptools.packages.find]
+where = ["src"]

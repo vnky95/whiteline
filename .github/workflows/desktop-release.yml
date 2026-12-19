@@ -1,0 +1,70 @@
+name: Build desktop release assets
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux
+            os: ubuntu-22.04
+          - name: macos
+            os: macos-latest
+          - name: windows
+            os: windows-latest
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ github.event.release.tag_name }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install Linux Qt host libraries
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y libegl1 libgl1
+      - name: Install Inno Setup
+        if: runner.os == 'Windows'
+        run: choco install innosetup --yes --no-progress
+      - name: Install desktop build dependencies
+        run: python -m pip install '.[desktop]' PyInstaller==6.22.3
+      - name: Build Linux or macOS bundle
+        if: runner.os != 'Windows'
+        run: python packaging/desktop/build.py --output dist-release
+      - name: Build Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          & .\packaging\windows\build.ps1 -OutputPath (Join-Path $PWD 'dist-release') -Iscc 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+          if ($LASTEXITCODE -ne 0) { throw 'Windows installer build failed.' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: whiteline-desktop-${{ matrix.name }}
+          path: |
+            dist-release/Whiteline-Desktop-*.zip
+            dist-release/Whiteline-Desktop-*.tar.gz
+            dist-release/Whiteline-Desktop-*-Windows-x64-Setup.exe
+          if-no-files-found: error
+          retention-days: 14
+
+  attach:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: whiteline-desktop-*
+          path: dist-release
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist-release/*
+          fail_on_unmatched_files: true
+          overwrite_files: true

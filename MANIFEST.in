@@ -1,0 +1,8 @@
+include LICENSE README.md CHANGELOG.md CONTRIBUTING.md SECURITY.md
+recursive-include tests *.py
+include packaging/windows/desktop_launcher.py
+prune .whiteline-local
+prune build
+prune dist
+global-exclude *.py[cod] *.gguf *.gguf.part
+exclude AGENTS.md PROJECT.md PLANS.md UPDATES.md

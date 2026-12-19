@@ -1,0 +1,134 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python: ["3.10", "3.12", "3.13"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install package
+        run: python -m pip install .
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+      - name: Check CLI
+        run: |
+          whiteline --help
+          whiteline hardware
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install build twine
+      - run: python -m build
+      - run: python -m twine check dist/*
+      - name: Verify wheel installation
+        run: |
+          python -m venv wheel-check
+          wheel-check/bin/python -m pip install dist/*.whl
+          wheel-check/bin/whiteline --help
+      - uses: actions/upload-artifact@v4
+        with:
+          name: python-distributions
+          path: dist/*
+          if-no-files-found: error
+
+  desktop:
+    name: ${{ matrix.name }} desktop bundle
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux
+            os: ubuntu-22.04
+            archive: tar.gz
+          - name: macos
+            os: macos-latest
+            archive: zip
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install Linux Qt host libraries
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y libegl1 libgl1
+      - name: Install desktop build dependencies
+        run: python -m pip install ".[desktop]" PyInstaller==6.22.3
+      - name: Get the matching CPython license
+        run: |
+          version=$(python -c 'import sys; print(".".join(map(str, sys.version_info[:3])))')
+          curl -fsSL "https://raw.githubusercontent.com/python/cpython/v${version}/LICENSE" -o "$RUNNER_TEMP/Python-LICENSE.txt"
+          echo "WHITELINE_PYTHON_LICENSE=$RUNNER_TEMP/Python-LICENSE.txt" >> "$GITHUB_ENV"
+      - name: Build native desktop bundle
+        run: python packaging/desktop/build.py --output dist-desktop
+      - name: Smoke launch Linux bundle
+        if: runner.os == 'Linux'
+        run: |
+          bundle=$(find dist-desktop -maxdepth 1 -type d -name 'Whiteline-Desktop-*-Linux-*' -print -quit)
+          QT_QPA_PLATFORM=offscreen WHITELINE_DESKTOP_SMOKE_TEST=1 "$bundle/app/Whiteline Desktop"
+      - name: Smoke launch macOS bundle
+        if: runner.os == 'macOS'
+        run: |
+          app=$(find dist-desktop -type d -name 'Whiteline Desktop.app' -print -quit)
+          QT_QPA_PLATFORM=offscreen WHITELINE_DESKTOP_SMOKE_TEST=1 "$app/Contents/MacOS/Whiteline Desktop"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: whiteline-desktop-${{ matrix.name }}
+          path: dist-desktop/Whiteline-Desktop-*.${{ matrix.archive }}
+          if-no-files-found: error
+          retention-days: 14
+
+  windows-desktop:
+    name: windows desktop installer
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install Inno Setup
+        run: choco install innosetup --yes --no-progress
+      - name: Install desktop build dependencies
+        run: python -m pip install ".[desktop]" PyInstaller==6.22.3
+      - name: Build Windows installer
+        shell: pwsh
+        run: |
+          $output = Join-Path $env:RUNNER_TEMP "whiteline-windows-installer"
+          & .\packaging\windows\build.ps1 -OutputPath $output -Iscc "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if ($LASTEXITCODE -ne 0) { throw "Windows installer build failed." }
+          "WHITELINE_INSTALLER_OUTPUT=$output" >> $env:GITHUB_ENV
+      - name: Smoke launch frozen desktop app
+        shell: pwsh
+        env:
+          WHITELINE_DESKTOP_SMOKE_TEST: "1"
+        run: |
+          $app = Join-Path $env:WHITELINE_INSTALLER_OUTPUT "dist\Whiteline Desktop\Whiteline Desktop.exe"
+          $process = Start-Process -FilePath $app -PassThru -Wait
+          Write-Host "Windows desktop smoke exit code: $($process.ExitCode)"
+          if ($process.ExitCode -ne 0) { throw "Windows desktop smoke launch failed." }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: whiteline-desktop-windows
+          path: ${{ runner.temp }}/whiteline-windows-installer/Whiteline-Desktop-*-Windows-x64-Setup.exe
+          if-no-files-found: error
+          retention-days: 14
