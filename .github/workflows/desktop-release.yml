@@ -78,6 +78,7 @@ jobs:
           merge-multiple: true
       - uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ github.event.release.tag_name || inputs.tag }}
           files: dist-release/*
           fail_on_unmatched_files: true
           overwrite_files: true
